@@ -1,16 +1,15 @@
-window.onload = function() {
-  document.getElementById("swagger-ui").onclick = function (e) {
-    if (e.target.className == "download-url-button button") {
-      var url = document.getElementsByClassName("download-url-input")[0].value
-      chrome.storage.sync.set({'url': url})
+window.onload = function () {
+  SpecSidebar.boot({
+    root: document.getElementById("spec-sidebar"),
+    resizer: document.getElementById("sb-resizer"),
+    app: document.getElementById("app"),
+    onSelect: function (spec) {
+      loadUrl(spec.url);
     }
-  }
-
-  chrome.storage.sync.get('url', function (items) {
-    var url = items.url || "https://petstore.swagger.io/v2/swagger.json"
-    const ui = SwaggerUIBundle({
-      url: url,
-      dom_id: '#swagger-ui',
+  }).then(function (boot) {
+    window.ui = SwaggerUIBundle({
+      url: boot.initialUrl,
+      dom_id: "#swagger-ui",
       deepLinking: true,
       presets: [
         SwaggerUIBundle.presets.apis,
@@ -20,8 +19,37 @@ window.onload = function() {
         SwaggerUIBundle.plugins.DownloadUrl
       ],
       layout: "StandaloneLayout"
-    })
+    });
+    watchExplore();
+  }).catch(function (err) {
+    console.error(err);
+  });
+};
 
-    window.ui = ui
-  })
+function loadUrl(url) {
+  if (!window.ui || !url) return;
+  if (window.ui.authActions && window.ui.authActions.restoreAuthorization) {
+    window.ui.authActions.restoreAuthorization({ authorized: {} });
+  }
+  window.ui.specActions.updateUrl(url);
+  window.ui.specActions.download(url);
+}
+
+function watchExplore() {
+  var host = document.getElementById("swagger-ui");
+  var timer = 0;
+  function note() {
+    var input = host.querySelector(".download-url-input");
+    if (!input) return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(function () {
+      SpecSidebar.noteExploredUrl(input.value.trim());
+    }, 0);
+  }
+  host.addEventListener("click", function (event) {
+    if (event.target.closest(".download-url-button")) note();
+  });
+  host.addEventListener("submit", function (event) {
+    if (event.target.closest(".download-url-wrapper")) note();
+  });
 }

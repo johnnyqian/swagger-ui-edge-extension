@@ -9,7 +9,7 @@ if [[ -e $swagger_path ]]; then
     cd $swagger_path
     git pull
 else
-    git clone https://github.com/swagger-api/swagger-ui.git $swagger_path
+    git clone --depth 1 https://github.com/swagger-api/swagger-ui.git $swagger_path
 fi
 
 cp $swagger_path/dist/* $pwd/swagger
