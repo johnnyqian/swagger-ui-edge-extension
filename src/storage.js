@@ -2,6 +2,15 @@
   var KEY = "specTree";
   var DEFAULT_URL = "https://petstore.swagger.io/v2/swagger.json";
 
+  function validUrl(value) {
+    try {
+      var parsed = new URL(String(value || "").trim());
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch (err) {
+      return false;
+    }
+  }
+
   function uid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     return "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
@@ -67,7 +76,7 @@
     nodes.forEach(function (node) {
       if (!node || !node.id) return;
       if (node.type !== "folder" && node.type !== "spec") return;
-      if (node.type === "spec" && !node.url) return;
+      if (node.type === "spec" && !validUrl(node.url)) return;
       var name = String(node.name || "").trim().slice(0, 80);
       byId[String(node.id)] = {
         id: String(node.id),
@@ -190,13 +199,13 @@
         flattenTree(item.children, id, nodes);
         return;
       }
-      if (!item.url) return;
+      if (!validUrl(item.url)) return;
       nodes.push({
         id: id,
         parentId: parentId,
         type: "spec",
         name: String(item.name),
-        url: String(item.url),
+        url: String(item.url).trim(),
         order: index
       });
     });

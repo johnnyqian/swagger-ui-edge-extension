@@ -18,8 +18,16 @@ window.onload = function () {
       plugins: [
         SwaggerUIBundle.plugins.DownloadUrl
       ],
-      layout: "StandaloneLayout"
+      layout: "StandaloneLayout",
+      onComplete: function () {
+        SpecSidebar.completeLoad();
+      },
+      responseInterceptor: function (response) {
+        SpecSidebar.handleResponse(response);
+        return response;
+      }
     });
+    SpecSidebar.beginLoad(boot.initialUrl);
     watchExplore();
   }).catch(function (err) {
     console.error(err);
@@ -31,6 +39,7 @@ function loadUrl(url) {
   if (window.ui.authActions && window.ui.authActions.restoreAuthorization) {
     window.ui.authActions.restoreAuthorization({ authorized: {} });
   }
+  SpecSidebar.beginLoad(url);
   window.ui.specActions.updateUrl(url);
   window.ui.specActions.download(url);
 }
@@ -42,8 +51,10 @@ function watchExplore() {
     var input = host.querySelector(".download-url-input");
     if (!input) return;
     window.clearTimeout(timer);
+    var url = input.value.trim();
     timer = window.setTimeout(function () {
-      SpecSidebar.noteExploredUrl(input.value.trim());
+      if (url) SpecSidebar.beginLoad(url);
+      SpecSidebar.noteExploredUrl(url);
     }, 0);
   }
   host.addEventListener("click", function (event) {

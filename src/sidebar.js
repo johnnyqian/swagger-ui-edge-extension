@@ -16,7 +16,7 @@
   };
 
   var root, resizer, app, onSelect, state;
-  var ui = { query: "", bannerUrl: null, ignored: {}, scrollActive: false, dragId: null, suppressClick: false };
+  var ui = { query: "", bannerUrl: null, ignored: {}, scrollActive: false, dragId: null, suppressClick: false, status: null, failed: {}, loadTimer: 0 };
 
   function boot(options) {
     root = options.root;
@@ -220,6 +220,7 @@
     var searchWrap = el("label", "sb-search");
     var search = document.createElement("input");
     search.type = "search";
+    search.id = "sb-search-input";
     search.placeholder = "Search projects or URLs";
     search.autocomplete = "off";
     search.spellcheck = false;
@@ -228,13 +229,31 @@
       ui.query = search.value.trim().toLowerCase();
       renderTree();
     });
+    search.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        var match = firstMatchingSpec();
+        if (match) selectSpec(match, true);
+        return;
+      }
+      if (event.key === "Escape" && search.value) {
+        event.preventDefault();
+        search.value = "";
+        ui.query = "";
+        renderTree();
+      }
+    });
     searchWrap.appendChild(search);
 
     var tree = el("div", "sb-tree");
     tree.id = "sb-tree";
     tree.addEventListener("scroll", closeMenu);
 
-    root.append(header, banner, searchWrap, tree);
+    var status = el("div", "sb-status");
+    status.id = "sb-status";
+    status.hidden = true;
+
+    root.append(header, banner, searchWrap, status, tree);
 
     if (resizer) resizer.addEventListener("mousedown", startResize);
   }
@@ -247,6 +266,21 @@
       closeMenu();
     });
     document.addEventListener("keydown", function (event) {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+        var search = document.getElementById("sb-search-input");
+        if (search) {
+          event.preventDefault();
+          if (state.sidebarCollapsed) {
+            state.sidebarCollapsed = false;
+            persist();
+            applyChrome();
+            renderBanner();
+          }
+          search.focus();
+          search.select();
+        }
+        return;
+      }
       if (event.key !== "Escape") return;
       if (document.getElementById("sb-modal")) {
         closeDialog();
@@ -277,6 +311,97 @@
     persist();
     applyChrome();
     renderBanner();
+    renderStatus();
+  }
+
+  function clearLoadTimer() {
+    if (ui.loadTimer) {
+      window.clearTimeout(ui.loadTimer);
+      ui.loadTimer = 0;
+    }
+  }
+
+  function beginLoad(url) {
+    if (!url || !state) return;
+    clearLoadTimer();
+    var node = findByUrl(url);
+    var key = specKey(url);
+    var hadFailed = !!ui.failed[key];
+    if (hadFailed) delete ui.failed[key];
+    ui.status = {
+      state: "loading",
+      url: url,
+      nodeId: node ? node.id : null,
+      name: node ? node.name : (guessName(url) || url)
+    };
+    var pendingUrl = url;
+    ui.loadTimer = window.setTimeout(function () {
+      if (ui.status && ui.status.state === "loading" && sameUrl(ui.status.url, pendingUrl)) {
+        failLoading("Timed out");
+      }
+    }, 20000);
+    renderStatus();
+    if (hadFailed) renderTree();
+  }
+
+  function completeLoad() {
+    if (!ui.status || ui.status.state !== "loading") return;
+    clearLoadTimer();
+    ui.status.state = "idle";
+    renderStatus();
+  }
+
+  function failLoading(message) {
+    if (!ui.status || ui.status.state !== "loading") return;
+    clearLoadTimer();
+    ui.status.state = "error";
+    ui.status.message = message || "Request failed";
+    ui.failed[specKey(ui.status.url)] = ui.status.message;
+    renderStatus();
+    renderTree();
+  }
+
+  function handleResponse(response) {
+    if (!ui.status || ui.status.state !== "loading") return;
+    if (!response || !response.url) return;
+    if (!sameUrl(response.url, ui.status.url)) return;
+    if (response.ok) completeLoad();
+    else failLoading("HTTP " + response.status);
+  }
+
+  function retryLoad() {
+    if (!ui.status) return;
+    var node = ui.status.nodeId ? find(ui.status.nodeId) : null;
+    if (node && node.type === "spec") selectSpec(node, true);
+    else onSelect({ url: ui.status.url });
+  }
+
+  function renderStatus() {
+    var box = document.getElementById("sb-status");
+    if (!box) return;
+    box.replaceChildren();
+    var status = ui.status;
+    if (!status || status.state === "idle" || state.sidebarCollapsed) {
+      box.hidden = true;
+      box.className = "sb-status";
+      return;
+    }
+    box.hidden = false;
+    box.className = "sb-status is-" + status.state;
+    if (status.state === "loading") {
+      var spinner = el("span", "sb-spinner");
+      spinner.setAttribute("aria-hidden", "true");
+      var label = el("span", "sb-status-text");
+      label.textContent = "Loading " + (status.name || status.url) + "…";
+      label.title = status.url;
+      box.append(spinner, label);
+      return;
+    }
+    var copy = el("div", "sb-status-text");
+    copy.textContent = "Failed to load " + (status.name || status.url) +
+      (status.message ? " (" + status.message + ")" : "");
+    copy.title = status.url;
+    box.append(copy, textButton("Retry", "sb-primary sb-tiny", retryLoad));
   }
 
   function startResize(event) {
@@ -565,13 +690,13 @@
     aboutIcon.className = "sb-about-icon";
     aboutIcon.alt = "";
     aboutIcon.src = chrome.runtime && chrome.runtime.getURL
-      ? chrome.runtime.getURL("swagger/favicon-32x32.png")
-      : "favicon-32x32.png";
+      ? chrome.runtime.getURL("icons/icon128.png")
+      : "../icons/icon128.png";
     var aboutText = el("div", "sb-about-text");
     var aboutName = el("div", "sb-about-name");
     aboutName.textContent = manifest.name || "Swagger UI";
     var aboutVersion = el("div", "sb-about-version");
-    aboutVersion.textContent = "v" + (manifest.version || "1.2");
+    aboutVersion.textContent = "v" + (manifest.version || "1.2.2");
     aboutText.append(aboutName, aboutVersion);
     aboutHead.append(aboutIcon, aboutText);
     var aboutCopy = el("p", "sb-about-copy");
@@ -646,6 +771,49 @@
     });
   }
 
+  function firstMatchingSpec() {
+    if (!ui.query) return null;
+    function walk(node) {
+      if (node.type === "spec") return matches(node, ui.query) ? node : null;
+      var kids = childrenOf(node.id);
+      for (var i = 0; i < kids.length; i++) {
+        var found = walk(kids[i]);
+        if (found) return found;
+      }
+      return null;
+    }
+    var roots = childrenOf(null);
+    for (var i = 0; i < roots.length; i++) {
+      var found = walk(roots[i]);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function appendHighlighted(container, text, query) {
+    if (!query) {
+      container.textContent = text;
+      return;
+    }
+    var lower = String(text).toLowerCase();
+    var start = 0;
+    while (start < text.length) {
+      var index = lower.indexOf(query, start);
+      if (index === -1) {
+        container.appendChild(document.createTextNode(text.slice(start)));
+        break;
+      }
+      if (index > start) {
+        container.appendChild(document.createTextNode(text.slice(start, index)));
+      }
+      var mark = document.createElement("mark");
+      mark.className = "sb-mark";
+      mark.textContent = text.slice(index, index + query.length);
+      container.appendChild(mark);
+      start = index + query.length;
+    }
+  }
+
   function renderEmpty() {
     var box = el("div", "sb-empty");
     var title = el("div", "sb-empty-title");
@@ -678,7 +846,15 @@
     var text = el("span", "sb-main-text");
     var nameLine = el("span", "sb-name-line");
     var name = el("span", "sb-name");
-    name.textContent = node.name;
+    appendHighlighted(name, node.name, query);
+    var failure = node.type === "spec" ? ui.failed[specKey(node.url)] : null;
+    if (failure) {
+      row.classList.add("is-failed");
+      var badge = el("span", "sb-badge-error");
+      badge.textContent = "!";
+      badge.title = failure;
+      nameLine.appendChild(badge);
+    }
     name.addEventListener("mousedown", function (event) {
       if (query || event.button !== 0) return;
       pointerDrag = {
@@ -692,7 +868,7 @@
     text.appendChild(nameLine);
     if (chevron) main.appendChild(chevron);
     main.append(glyph, text);
-    main.title = node.type === "spec" ? node.url : node.name;
+    main.title = node.type === "spec" ? (failure ? node.url + " — " + failure : node.url) : node.name;
     main.addEventListener("click", function () {
       if (ui.suppressClick) {
         ui.suppressClick = false;
@@ -1204,6 +1380,7 @@
       name: node.name,
       url: node.url,
       parentId: node.parentId,
+      excludeId: node.id,
       onSubmit: function (values) {
         node.name = values.name;
         node.url = values.url;
@@ -1246,6 +1423,15 @@
       validate: function (values, fields) {
         if (requireName(values, fields)) return true;
         if (requireUrl(values, fields)) return true;
+        var key = specKey(values.url);
+        var duplicate = state.nodes.some(function (node) {
+          return node.type === "spec" && node.id !== config.excludeId && specKey(node.url) === key;
+        });
+        if (duplicate) {
+          showError(fields.url, "This URL is already in the sidebar");
+          return true;
+        }
+        showError(fields.url, "");
         if (!find(values.parentId)) {
           showError(fields.parentId, "Choose a folder");
           return true;
@@ -1392,6 +1578,9 @@
 
   window.SpecSidebar = {
     boot: boot,
+    beginLoad: beginLoad,
+    completeLoad: completeLoad,
+    handleResponse: handleResponse,
     noteExploredUrl: noteExploredUrl
   };
 })();

@@ -92,7 +92,8 @@ body.sb-resizing {
 #spec-sidebar.is-collapsed .sb-tree-toggle,
 #spec-sidebar.is-collapsed .sb-search,
 #spec-sidebar.is-collapsed .sb-tree,
-#spec-sidebar.is-collapsed .sb-banner {
+#spec-sidebar.is-collapsed .sb-banner,
+#spec-sidebar.is-collapsed .sb-status {
   display: none;
 }
 
@@ -202,6 +203,60 @@ body.sb-resizing {
 .sb-field input:focus,
 .sb-field select:focus {
   border-color: var(--sb-green);
+}
+
+.sb-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin: 8px 12px 0;
+  padding: 8px;
+  border: 1px solid var(--sb-line);
+  border-radius: 7px;
+  background: var(--sb-bg-raised);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.sb-status[hidden] {
+  display: none;
+}
+
+.sb-status.is-error {
+  border-color: var(--sb-danger);
+}
+
+.sb-status-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sb-status.is-loading .sb-status-text {
+  color: var(--sb-muted);
+}
+
+.sb-status.is-error .sb-status-text {
+  color: #e8a99f;
+}
+
+.sb-spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #3a3a3a;
+  border-top-color: var(--sb-green);
+  border-radius: 50%;
+  animation: sb-spin 0.7s linear infinite;
+}
+
+@keyframes sb-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .sb-banner {
@@ -428,6 +483,32 @@ body.sb-dragging * {
   cursor: move;
 }
 
+.sb-mark {
+  background: rgba(98, 160, 63, 0.4);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.sb-badge-error {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--sb-danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.sb-row.is-failed .sb-glyph {
+  color: var(--sb-danger);
+}
+
 .sb-actions {
   display: none;
   position: absolute;
@@ -501,6 +582,8 @@ body.sb-dragging * {
 }
 
 .sb-menu {
+  font-family: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
   position: fixed;
   z-index: 20;
   min-width: 132px;
@@ -537,6 +620,9 @@ body.sb-dragging * {
   justify-content: center;
   padding: 24px;
   background: rgba(0, 0, 0, 0.46);
+  font-family: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .sb-dialog {
